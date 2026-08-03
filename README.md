@@ -1,6 +1,20 @@
-# 软路由IP账号台账私人插件
+# 软路由IP账号台账插件
 
-这是`soft-router-ledger`的私人GitHub仓库，用于在授权同事之间安装和更新“软路由IP账号台账”Codex插件。
+这是`soft-router-ledger`的公开GitHub仓库，用于安装和更新“软路由IP账号台账”Codex插件。
+
+## 最简单的安装方式
+
+把本仓库链接发给同事。让同事在Windows版Codex中新建任务并输入：
+
+```text
+请从公开仓库 https://github.com/a1055010315-sudo/soft-router-ledger-private 安装soft-router-ledger插件。请克隆仓库，把仓库根目录注册为Codex插件市场，安装soft-router-ledger@soft-router-ledger-private，验证成功后告诉我，并提醒我新建任务使用。
+```
+
+安装完成后，新建任务并输入：
+
+```text
+使用软路由IP账号台账插件，读取工作区最新三张表，先检查，不修改。
+```
 
 ## 安全范围
 
@@ -10,19 +24,16 @@
 
 ## 同事安装
 
-前提：仓库所有者已经把同事的GitHub账号加入本私有仓库。
-
-1. 安装并登录GitHub CLI：
+1. 安装Git：
 
    ```powershell
-   winget install --id GitHub.cli -e
-   gh auth login
+   winget install --id Git.Git -e
    ```
 
-2. 克隆私人仓库：
+2. 克隆公开仓库：
 
    ```powershell
-   gh repo clone a1055010315-sudo/soft-router-ledger-private
+   git clone https://github.com/a1055010315-sudo/soft-router-ledger-private.git
    ```
 
 3. 把克隆目录注册为Codex插件市场，并安装插件：
