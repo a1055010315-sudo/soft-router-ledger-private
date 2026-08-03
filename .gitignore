@@ -1,0 +1,10 @@
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+*.zip
+outputs/
+软路由IP账号台账/
+Thumbs.db
+.DS_Store

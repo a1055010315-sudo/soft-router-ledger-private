@@ -1,0 +1,20 @@
+{
+  "name": "soft-router-ledger-private",
+  "interface": {
+    "displayName": "软路由IP账号台账私人市场"
+  },
+  "plugins": [
+    {
+      "name": "soft-router-ledger",
+      "source": {
+        "source": "local",
+        "path": "./plugins/soft-router-ledger"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "soft-router-ledger",
+  "version": "0.1.0",
+  "description": "安全管理软路由、IP库存和手机账号三张台账，并用红黄蓝颜色闭环人工后台操作。",
+  "author": {
+    "name": "a1055"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "软路由IP账号台账",
+    "shortDescription": "三表管理、后台待办与红黄蓝闭环",
+    "longDescription": "管理软路由Name绑定、IP库存、手机账号和地区，支持加号、下号、换IP、后台核验、颜色待办、清色及三表同版本输出。插件不包含任何正式台账数据。",
+    "developerName": "a1055",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Write"],
+    "defaultPrompt": [
+      "检查我的软路由、IP库存和手机账号三张台账。",
+      "列出当前红黄蓝待办和人工后台操作步骤。",
+      "查询指定手机当前使用的IP、地区和软路由Name。"
+    ],
+    "brandColor": "#1F4E78"
+  }
+}
