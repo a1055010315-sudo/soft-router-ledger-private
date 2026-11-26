@@ -1,4 +1,4 @@
 interface:
-  display_name: "软路由IP账号台账"
-  short_description: "安全管理IP、软路由、手机地区及无历史后台闭环"
-  default_prompt: "使用 $manage-soft-router-ledgers 管理三表，按颜色完成后台待办，并在清色后删除该任务全部操作历史。"
+  display_name: "软路由IP台账"
+  short_description: "五张底表联动，三表、业务总表及监看表同步归档；操作交接、确认消色"
+  default_prompt: "使用 $manage-soft-router-ledgers 更新三表，同步总表及受影响监看项，一批归档一次；交接真实操作并在本对话每轮提醒尚未确认完成的事项，回告后原地结算消色，不自动建立问题文件。"
