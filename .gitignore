@@ -8,3 +8,6 @@ outputs/
 软路由IP账号台账/
 Thumbs.db
 .DS_Store
+
+# Distributed blank templates only
+!plugins/soft-router-ledger/skills/manage-soft-router-ledgers/assets/templates/*.xlsx

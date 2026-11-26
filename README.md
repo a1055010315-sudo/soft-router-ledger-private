@@ -1,54 +1,27 @@
-# 软路由IP账号台账插件
+# 软路由与账号台账
 
-这是`soft-router-ledger`的公开GitHub仓库，用于安装和更新“软路由IP账号台账”Codex插件。
+2026-11-27 发布快照，插件版本 0.2.0。Skill 标识为 `manage-soft-router-ledgers`。
 
-## 最简单的安装方式
+维护软路由、IP库存、手机账号三表，联动业务总表与抖音账号监看表。内置五张空白底表，支持批量更新、归档、操作交接和完成回告后的精准消色。
 
-把本仓库链接发给同事。让同事在Windows版Codex中新建任务并输入：
+## 安装
+
+把本仓库链接交给 Codex，明确要求安装或更新 `soft-router-ledger` 插件；先检查同名版本，避免重复安装。也可以仅安装 `plugins/soft-router-ledger/skills/manage-soft-router-ledgers/` 整个 Skill 目录。
+
+插件市场入口为 `.agents/plugins/marketplace.json`，插件位于 `plugins/soft-router-ledger/`。安装后刷新技能或重新打开对话。
+
+使用示例：
 
 ```text
-请从公开仓库 https://github.com/a1055010315-sudo/soft-router-ledger-private 安装soft-router-ledger插件。请克隆仓库，把仓库根目录注册为Codex插件市场，安装soft-router-ledger@soft-router-ledger-private，验证成功后告诉我，并提醒我新建任务使用。
+使用软路由与账号台账 Skill，读取工作区最新完整归档和业务总表，只检查当前状态，不修改文件。
 ```
 
-安装完成后，新建任务并输入：
+运行依赖由 Codex 的 `load_workspace_dependencies` 提供。新电脑按实际环境定位 Node.js、Python 和表格依赖，不能照抄旧电脑路径。执行入口、命令及验证方法见 Skill 的 [快速执行说明](plugins/soft-router-ledger/skills/manage-soft-router-ledgers/references/fast-workflow.md)。
 
-```text
-使用软路由IP账号台账插件，读取工作区最新三张表，先检查，不修改。
-```
+## 内容与更新
 
-## 安全范围
+仓库保存 Skill、支持规则、代码、测试和 `assets/templates/` 内五张空白底表，不保存实际台账、账号、IP、凭据、后台导出或设备配置。
 
-- 仓库只包含插件、Skill、规则、脚本和测试。
-- 不包含正式Excel台账、IP库存、账号、密码或后台导出。
-- `.gitignore`会阻止常见Excel、CSV、ZIP和台账目录被提交。
+同一批更新生成一份完整归档，完成回告后在当前对应版本结算；日常查询不自动创建归档。准确流程以 [SKILL.md](plugins/soft-router-ledger/skills/manage-soft-router-ledgers/SKILL.md) 为准。
 
-## 同事安装
-
-1. 安装Git：
-
-   ```powershell
-   winget install --id Git.Git -e
-   ```
-
-2. 克隆公开仓库：
-
-   ```powershell
-   git clone https://github.com/a1055010315-sudo/soft-router-ledger-private.git
-   ```
-
-3. 把克隆目录注册为Codex插件市场，并安装插件：
-
-   ```powershell
-   codex plugin marketplace add <克隆后的soft-router-ledger-private绝对路径>
-   codex plugin add soft-router-ledger@soft-router-ledger-private
-   ```
-
-4. 重启Codex并新建任务，输入：
-
-   ```text
-   使用软路由IP账号台账插件，读取工作区最新三张表，先检查，不修改。
-   ```
-
-## 更新
-
-仓库更新后，同事在本地克隆目录执行`git pull`，然后重新安装插件并新建任务，使Codex载入新版本。
+仓库更新后按新提交重新安装或更新插件，再刷新会话。不要用仓库空模板替换已有业务台账。
