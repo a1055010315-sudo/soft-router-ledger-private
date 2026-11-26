@@ -65,32 +65,20 @@ export function countBlankPhoneRows(workbook, sheetName) {
 }
 
 function formatReservedPhoneRows(sheet, startRow, endRow) {
-  const body = sheet.getRange(`A${startRow}:H${endRow}`);
-  body.format = {
-    fill: PHONE_CAPACITY.bodyFill,
-    font: { color: PHONE_CAPACITY.bodyFont, bold: false },
-    borders: {
-      preset: "all",
-      style: "thin",
-      color: PHONE_CAPACITY.borderColor,
-    },
-    horizontalAlignment: "center",
-    verticalAlignment: "center",
-    wrapText: false,
-    rowHeight: PHONE_CAPACITY.rowHeight,
-  };
-  const notes = sheet.getRange(`H${startRow}:H${endRow}`);
-  notes.format.horizontalAlignment = "left";
-  notes.format.wrapText = true;
-  sheet.getRange(`B${startRow}:B${endRow}`).dataValidation = {
-    rule: { type: "list", values: DEVICE_MODELS },
-  };
-  sheet.getRange(`E${startRow}:E${endRow}`).dataValidation = {
-    rule: { type: "list", values: ACCOUNT_STATUSES },
-  };
-  sheet.getRange(`G${startRow}:G${endRow}`).dataValidation = {
-    rule: { type: "list", values: ACCOUNT_STATUSES },
-  };
+  const values=sheet.getUsedRange(false).values;
+  const header=phoneHeaderIndex(values);
+  const blank=values.findIndex((row,i)=>i>header&&row.slice(0,PHONE_COLUMN_COUNT).every(v=>text(v)===""));
+  const previous=sheet.getRange(`A${blank>=0?blank+1:startRow-1}:H${blank>=0?blank+1:startRow-1}`);
+  for(let row=startRow;row<=endRow;row++) {
+    const target=sheet.getRange(`A${row}:H${row}`);
+    target.copyFrom(previous,"all");
+    target.clear({applyTo:"contents"});
+    if(blank<0) {
+      target.format.fill=PHONE_CAPACITY.bodyFill;
+      target.format.font.color=PHONE_CAPACITY.bodyFont;
+      target.format.font.bold=false;
+    }
+  }
 }
 
 export function ensurePhoneCapacity(workbook) {

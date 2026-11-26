@@ -4,6 +4,15 @@ export const SHEETS = {
   phones: ["家居", "抖音调查", "小红书调查"],
 };
 
+export const OPTIONAL_PHONE_SHEETS = ["夜场"];
+export const NIGHT_ACCOUNT_TYPES = ["蓝V", "IP", "手机卡"];
+export function phoneSheetNames(workbook) {
+  const actual = new Set(workbook.worksheets.items.map(sheet=>sheet.name));
+  if(actual.has('手机账号'))return ['手机账号'];
+  if(actual.has('调查'))return ['家居','调查','夜场'].filter(name=>actual.has(name));
+  return [...SHEETS.phones, ...OPTIONAL_PHONE_SHEETS].filter(name=>actual.has(name));
+}
+
 export const ROUTER_NUMBERS = SHEETS.routes.map((_, index) => index + 1);
 export const ROUTE_NAME_LIMIT = 60;
 export const ROUTE_HEADER_FALLBACK_COLORS = {
