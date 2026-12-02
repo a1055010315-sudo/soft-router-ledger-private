@@ -6,6 +6,7 @@ import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
+import {fitLedgerText} from './text-layout.mjs';
 
 export async function importXlsx(filePath) {
   return hydrateTasks(await SpreadsheetFile.importXlsx(await FileBlob.load(filePath)),filePath);
@@ -23,7 +24,7 @@ export async function loadBundle(source) {
 export async function exportBundle(bundle, paths, selectedKeys = Object.keys(bundle)) {
   await Promise.all(selectedKeys.map(async key => {
     const packed=packTasks(bundle[key]);
-    try{const output=await SpreadsheetFile.exportXlsx(bundle[key]);await output.save(paths[key]);if(['inventory','monitor','routes','phones'].includes(key)){
+    try{fitLedgerText(bundle[key],key);const output=await SpreadsheetFile.exportXlsx(bundle[key]);await output.save(paths[key]);if(['inventory','monitor','routes','phones'].includes(key)){
       const python=process.env.CODEX_WORKSPACE_PYTHON||path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3');
       await promisify(execFile)(python,[fileURLToPath(new URL('../xlsx-layout.py',import.meta.url)),paths[key],String({inventory:9,monitor:6,routes:8,phones:9}[key])]);
       await promisify(execFile)(python,[fileURLToPath(new URL('../xlsx-format.py',import.meta.url)),paths[key],key]);

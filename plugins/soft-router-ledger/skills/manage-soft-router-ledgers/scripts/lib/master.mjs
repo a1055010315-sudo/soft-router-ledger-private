@@ -9,6 +9,7 @@ import {SpreadsheetFile} from './runtime.mjs';
 import {text,canonical,phonePageFor,phoneRows,routeRows,inventoryRows} from './unified-schema.mjs';
 import {digest,exists} from './version-store.mjs';
 import {compactMaster,insertMasterRow} from './compact-layout.mjs';
+import {fitLedgerText} from './text-layout.mjs';
 
 export const MASTER_HEADERS=['手机编号','抖音账号','抖音状态/上次更新日期','抖音是否推流/推流日期','小红书账号','小红书状态/上次更新日期','小红书是否推流/推流日期','WiFi / 槽位','IP / 手机号','到期日','备注'];
 export const MASTER_DISPLAY_HEADERS=MASTER_HEADERS.map(h=>/状态\/|推流\//.test(h)?h.replace('/','/\n'):h);
@@ -18,7 +19,7 @@ export function phoneNetwork(note){
   return phone?[phone[1].trim(),owner?'卡主：'+owner[1].trim():''].filter(Boolean).join('\n'):'';
 }
 const bands={夜场:[1,2,3,6,17,29],家居:[1,2,3,6,17,29],调查:[1,2,3,6,17,29]};
-const widths={A:9,B:22,C:17,D:18,E:20,F:17,G:18,H:20,I:29,J:13,K:9};
+const widths={A:12,B:22,C:17,D:18,E:20,F:17,G:18,H:20,I:29,J:13,K:9};
 const groupLabels=['普通IP','蓝V','手机卡'];
 const classLabel=value=>({'IP':'普通IP','蓝V':'蓝V','手机卡':'手机卡'})[text(value)]||'';
 function sections(sheet){
@@ -43,6 +44,7 @@ function ensureEmptySections(sheet,reference){
 }
 
 export async function exportMaster(wb,file){
+  fitLedgerText(wb,'master');
   wb.recalculate();
   const snapshot=book=>JSON.stringify(book.worksheets.items.map(s=>{
     const raw=s.getUsedRange(false).values,formulas=s.getUsedRange(false).formulas,last=raw.findLastIndex(r=>r.slice(0,11).some(v=>v!=null&&v!==''))+1,values=raw.slice(0,last);
