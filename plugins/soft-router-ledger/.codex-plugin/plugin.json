@@ -1,6 +1,6 @@
 {
   "name": "soft-router-ledger",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "维护软路由、IP库存和手机账号三表，联动业务总表及账号监看表，包含五张空底表。",
   "author": {
     "name": "a1055"
