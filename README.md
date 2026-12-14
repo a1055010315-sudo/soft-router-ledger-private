@@ -1,6 +1,6 @@
 # 软路由与账号台账
 
-2026-12-02 发布快照，插件版本 0.2.1。Skill 标识为 `manage-soft-router-ledgers`。
+2026-12-15 发布，插件版本 0.3.0。Skill 标识为 `manage-soft-router-ledgers`。
 
 维护软路由、IP库存、手机账号三表，联动业务总表与抖音账号监看表。内置五张空白底表，支持批量更新、归档、操作交接和完成回告后的精准消色。
 
@@ -16,7 +16,17 @@
 使用软路由与账号台账 Skill，读取工作区最新完整归档和业务总表，只检查当前状态，不修改文件。
 ```
 
-运行依赖由 Codex 的 `load_workspace_dependencies` 提供。新电脑按实际环境定位 Node.js、Python 和表格依赖，不能照抄旧电脑路径。执行入口、命令及验证方法见 Skill 的 [快速执行说明](plugins/soft-router-ledger/skills/manage-soft-router-ledgers/references/fast-workflow.md)。
+使用 Python 3.10 或更高版本、openpyxl 3.1 或更高版本、lxml 和系统时区数据。保留 Node.js 入口，可通过 `CODEX_WORKSPACE_PYTHON` 指定 Python。安装后可在 Skill 目录运行 `python -B scripts/tests/test_ledger.py` 做隔离测试。
+
+## 0.3.0 更新
+
+- 按平台和账号 ID 记录 IP 与槽位使用次数。历史从启用新版开始累计，旧归档只提供操作摘要。
+- 批量变更一次归档，归档文件夹只保留三表。根目录统一保存操作记录和待办，支持跨对话回告。
+- 更新五张空白模板，区分故障和停用。核对后台导出时按证据同步，无关字段和未解决事项继续保留。
+
+## 从旧版升级
+
+保留现有台账，先阅读[命令与验收](plugins/soft-router-ledger/skills/manage-soft-router-ledgers/references/fast-workflow.md)。在 Skill 目录运行 `python -B scripts/ledger.py migrate-layout --root "台账目录" --dry-run`，将路径替换为现有台账目录。核对预演结果后再正式迁移。已有台账不要重新初始化，也不要用空白模板覆盖。
 
 ## 内容与更新
 
