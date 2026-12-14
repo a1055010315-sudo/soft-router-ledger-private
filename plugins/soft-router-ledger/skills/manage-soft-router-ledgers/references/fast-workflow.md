@@ -1,37 +1,27 @@
-# 快速执行与验收
+# 命令与验收
 
-从最新完整时间归档读取三表；根目录三表为空底表，只在初始化或迁移时用。业务总表在台账根目录。通过`scripts/run-ledger.mjs help`查看当前命令；不调用旧版发布布局。
+使用 Codex 工作区 Python 3.10+、openpyxl 3.1+、lxml 和系统时区数据。先定位已提供的运行环境，不改全局环境。可直接 `python -B scripts/ledger.py help`，也可通过原入口 `node scripts/run-ledger.mjs help` 调用。Node 优先使用 `CODEX_WORKSPACE_PYTHON`。以下均以 Python 入口说明，运行前切到 Skill 目录或使用绝对脚本路径。
 
-调用工具取得Node及Python运行时，运行：
+每条命令传 `--root <台账目录>`。写操作可加 `--dry-run`，只在临时副本回读，不发布。`--full` 扩为全量。`--confirm` 只用于已收到用户完成回告或取得有效验收证据的事项。只有真实交付并回读成功才能报告已完成。
 
-```text
-<Node> <Skill>/scripts/run-ledger.mjs <命令> --root <台账目录> ...
-```
+## 第一次和跨版本
 
-普通请求已授权就直接处理。不为中间校验、保存或归档询问确认。`--confirm`仅代表已收到用户相应明确回告/指令，不能用标志伪造消色确认。
+- 空目录使用 `init --root <空目录>`。现有五表先 `migrate-layout --dry-run` 核查，通过后同命令去掉预演参数。可选 `--import-notes` 一次性将旧归档操作摘要并入根目录操作记录，只用于查阅，不补算次数。旧版有活动机器任务时先核对解决，不能直接清空。迁移后只读最新完整三表与根目录文件。
+- 默认配置在 `config/default.json`。用 `--config <用户 JSON 文件>` 覆盖同名顶层配置，覆盖一个映射时要提供该映射的全部条目。每次沿用同一配置。配置变更先预演再用 migrate-layout。可扩页及增加路由和容量，禁止直接删现用分页或缩减容量。AP 范围为闭区间。
+- 维护提示采用当前调用的本机日期，默认上海时区。每次 `list-backend-tasks` 也会计算最新到期提醒；仅查不写。`audit` 给出数量、异常、待办和是否需要写回。`sync-tasks` 在用户要求时把普通待办的修改和到期提醒原地落盘。`task --id 编号 --text 内容 [--kind 暂缓]`，`close-task --id manual:编号 --confirm`。受管事项用对应业务命令结清。
 
-## 批量
+## 日常
 
-多项业务操作用`batch --entries-file <JSON>`，一次加载、一次同步、一次归档：
+- `query-phone --phone 编号 [--business 业务]`，`history --ip 地址`，或使用 `--router 路由编号 --name Name编号`、`--wifi 名称`、`--mac 地址`。`recommend-add-account --business 业务 [--region 地区]` 分列未配置和需核对原配置的线路。给用户摘要时同时提示使用历史和期限。
+- `batch --entries-file 文件` 一次提交 JSON 数组，每项是 `{"command":"命令","options":{"phone":"完整编号"}}`。参数键去掉 `--`，保留中间连字符，布尔值用 JSON 的 true 或 false。`--request-id` 唯一标识同一批，重复请求不重复入账。敏感原料用本机受限文件，不把密码写入日志。
+- `add-ips-to-inventory --platform 小红书 --entries-file 文本` 每行 `地址|端口|用户名|密码|YYYY-MM-DD HH:mm:ss|地区`。无地区记待核实。`stage-ips-to-empty-names --targets 软路由3-Name31 --entries-file 文本` 仅预登记。
+- `add-account --business 家居 --phone J1 --router 3 --ap AP2 --name Name1 --ip 地址 --fields '{"小红书账号":"昵称\nID"}'`，可传 `--wifi` 和 `--mac` 记录已知配置。确有共用授权才传 `--share`。已完成上号可传 `--confirm`，否则蓝标等待。`complete-backend-task --phone J1 --confirm`，取消预登记用 `cancel-add-task --phone J1 --confirm`。不执行真实登录。
+- `update-phone-fields --phone 编号 --fields JSON` 处理普通资料和第二平台。`update-master-fields` 更新总表状态或推流，保留日期用简写字段名如「抖音状态」。指定完整字段如「小红书状态/上次更新日期」时给出整格内容。`change-phone-id --phone 旧编号 --new-phone 新编号`。手机编号使用字符串，换号前处理本机未完成任务。
+- `offboard-account --phone 编号 --reason 掉线|封禁|消耗`。单平台下号带 `--platform 抖音|小红书`。只清指定平台时保留同机其他账号。涉及封禁共用风险需先明确影响范围。`confirm-release --router 编号 --name Name编号 --proxy-cleared --confirm`，同时确认无线关闭再加 `--wifi-closed`。
+- `replace-ip --router 编号 --name Name编号 --new-ip 地址`。已配置的备用线必须提供 `--from-router`、`--from-name` 及原槽实际撤下回告 `--source-cleared`，按实际可加 `--from-ap`、`--wifi-closed`。已确认旧线正常才传 `--keep-ip`。跨地区须有用户确认并传 `--allow-region-change`。换线验收用 `complete-backend-task --router 编号 --name Name编号 --confirm`。`move-slot --phone 编号 --to-router 编号 --to-name Name编号 [--to-ap AP2]`，确认用 `confirm-route-change`。同一 IP 随手机迁到新空槽时传 `--ip 原地址 --source-cleared`，必须确认原槽已撤下且无共用。停用槽已撤代理、关无线并验收后，用 `confirm-risk-retired --router 编号 --name Name编号 --proxy-cleared --wifi-closed --confirm` 结清清理任务，保留停用历史。真实配置仍由用户或经授权的后台操作完成。
+- `fault-ip --ip 地址 --reason 现象`，`complete-backend-task --ip 地址 --repaired --confirm`。`supplier-replace --ip 原地址 --entries-file 单条新资料`，必须先核清原绑定。`extend-expiry --ip 地址 --until 'YYYY-MM-DD HH:mm:ss'` 或 `--days 30 --request-id 批次号`。`remove-ip --ip 地址 --confirm` 仅用于用户明确出库，无占用和预留。不得擅自清空历史。
+- `compare-backend` 只读，`sync-backend` 同步证据。输入 `--backend-route2 文件` 等全局编号 CSV/XLSX（ID、代理IP，可有 SSID、MAC），或 `--entries-file 文件` 提供经核实的 JSON 数组。例 `[ {"router":3,"ap":"AP2","name":"Name1","ip":"192.0.2.1","wifi":"示例","tested":true,"region":"武汉"} ]`。缺字段不覆盖，明确空代理用空字符串，开关 `enabled` 用布尔值。新线需测通和地区证据。只对照、无变化或有冲突不覆盖。`mark-route-row` 仅标待核。`settle-colors --all --confirm` 只在用户明确批量确认且无实操待办时使用。
 
-```json
-[
-  {"command":"update-phone-fields","options":{"business":"夜场","phone":"8","fields":{"小红书账号":"用户给出的名称"}}},
-  {"command":"update-master-fields","options":{"business":"夜场","phone":"04","fields":{"抖音状态":"限流"}}}
-]
-```
+## 检验
 
-例子不是已登记数据。整批先按用户顺序在内存处理，冲突则不发布。只含完成确认/消色的批次在原归档结算；混有真实业务更新时，整批只生成一份新归档，不为消色另建一份。
-
-## 轻量检查
-
-1. 用完整手机编号和业务唯一定位；路由、AP、Name确定唯一位置。
-   手机表按家居、调查、夜场选页；调查仍传明确的`business: 抖音调查/小红书调查`。旧9列合并页可继续读取，不能与新三页混用。
-2. 检查本次库存、占用、容量、预留和待办，保留相应标色，不重复独立全量审计。
-3. 只导出变化表，回读核对数据、公式和本次颜色；未变表按字节复制。库存IP下方业务、状态排序、手机数据和总表压紧行同时维护；IP平台区间无空行，手机不预留尾部空行，新增按需扩行，无分类依据才停止。三表导出经`xlsx-format.py`统一字体及页签/表头配色，恢复软路由状态色、库存状态/地区色及实际范围条件格式，避免消色和排序丢色；监看同步复用该脚本维护三页六列和公式着色。软路由60个固定槽位不压掉。保留其他平台状态、作品日期、推流、精确到期时间、分区及右侧隐藏列。监看项变化才同步，保留未变截图字节。
-4. 发布前检查三表、记录及总表哈希。来源有编辑则停止；事务失败一起恢复。
-5. 一次发布三表＋短MD，并更新根目录总表；无变化、查询和dry-run不写。确认清色则原地发布，不新建归档。
-
-日常不渲染；用户要求、实际改版或异常时才检查受影响视图。临时预演数据只能留在隔离副本，完成清理。测试覆盖加号、单平台下号、换IP、换槽、AP隔离、次数、标色、回告后原地消色、失败回滚及模板与当前数据的区别。
-
-初次采用本版布局用migrate-layout；有明确业务依据的旧空闲IP可传business-map的IP→业务JSON，不凭平台或WiFi猜归属。故障用fault-ip，消耗且IP可用用offboard-account --reason 消耗 --keep-ip。具体操作后按interaction.md交接，并在使用本Skill的对话每轮提醒尚未确认事项，不写入通用规则。
+运行 `python -B scripts/tests/test_ledger.py`，只用隔离目录。测试涉及写锁、失败回滚、按平台去重、组合恢复、下号、迁槽、故障、续费、历史独立性、跨会话待办等。日常不反复生成预览。变更模板时额外验收字号、换行、行高、颜色、合并、公式和截图。发布前验证敏感资料不在模板、脚本、测试或日志内。
