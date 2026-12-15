@@ -1,8 +1,8 @@
 # 软路由与账号台账
 
-2026-12-15 发布，插件版本 0.3.0。Skill 标识为 `manage-soft-router-ledgers`。
+2026-12-15 发布，插件版本 0.4.0。Skill 标识为 `manage-soft-router-ledgers`。
 
-维护软路由、IP库存、手机账号三表，联动业务总表与抖音账号监看表。内置五张空白底表，支持批量更新、归档、操作交接和完成回告后的精准消色。
+维护软路由、IP库存、手机账号三表，联动业务总表与抖音、小红书账号监看表。内置五张空白底表，支持批量更新、归档、操作交接和完成回告后的精准消色。
 
 ## 安装
 
@@ -16,7 +16,14 @@
 使用软路由与账号台账 Skill，读取工作区最新完整归档和业务总表，只检查当前状态，不修改文件。
 ```
 
-使用 Python 3.10 或更高版本、openpyxl 3.1 或更高版本、lxml 和系统时区数据。保留 Node.js 入口，可通过 `CODEX_WORKSPACE_PYTHON` 指定 Python。安装后可在 Skill 目录运行 `python -B scripts/tests/test_ledger.py` 做隔离测试。
+使用 Python 3.10 或更高版本、openpyxl 3.1 或更高版本、lxml、Pillow 和系统时区数据。保留 Node.js 入口，可通过 `CODEX_WORKSPACE_PYTHON` 指定 Python。安装后可在 Skill 目录运行 `python -B -m unittest discover -s scripts/tests -v` 做隔离测试。
+
+## 0.4.0 更新
+
+- 手机账号对应表增加实名状态。业务总表保留 11 列，按业务汇总小红书账号的实名状态和地区。代理凭据仅保留在 IP 库存表。
+- 账号监看表按平台和 ID 对应资料。同一手机的抖音与小红书分行显示，支持主页截图、近五条作品数据、互动均值、违规情况和自动更新判断。
+- 使用 `audit --full` 核对手动修改，`sync-views --dry-run` 预演跨表同步。只更新照片、作品表现、推流和发布日期时原地保存，基础三表实质变更时每批归档一次。
+- [五表联动与日常监看](plugins/soft-router-ledger/skills/manage-soft-router-ledgers/references/daily.md) 说明了数据来源、采集方式和冲突处理。此次升级保留上版的使用历史与待办。
 
 ## 0.3.0 更新
 
@@ -32,7 +39,7 @@
 
 仓库保存 Skill、支持规则、代码、测试和 `assets/templates/` 内五张空白底表，不保存实际台账、账号、IP、凭据、后台导出或设备配置。
 
-同一批更新生成一份完整归档，完成回告后在当前对应版本结算；日常查询不自动创建归档。准确流程以 [SKILL.md](plugins/soft-router-ledger/skills/manage-soft-router-ledgers/SKILL.md) 为准。
+基础三表变更每批生成一份归档，完成回告后在当前对应版本结算。日常查询只读。准确流程以 [SKILL.md](plugins/soft-router-ledger/skills/manage-soft-router-ledgers/SKILL.md) 为准。
 
 仓库更新后按新提交重新安装或更新插件，再刷新会话。不要用仓库空模板替换已有业务台账。
 
