@@ -1,6 +1,6 @@
 {
   "name": "soft-router-ledger",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "维护软路由、IP库存和手机账号三表，联动业务总表及账号监看表，包含五张空底表。",
   "author": {
     "name": "a1055"
@@ -8,8 +8,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "软路由IP账号台账",
-    "shortDescription": "三表、总表、账号监看与操作回告",
-    "longDescription": "管理软路由绑定、IP库存和手机账号，联动业务总表及抖音账号监看表。按实际更新归档、标色，并在用户完成回告后精准消色。仅包含规则、脚本、测试和空白模板。",
+    "shortDescription": "五表联动、地区实名统计与双平台监看",
+    "longDescription": "管理 IP 库存、软路由与手机账号，联动业务总表与抖音、小红书监看表。支持实名和地区统计、手工修改核对及操作回告。基础台账变更按批归档，日常运营资料原地更新。",
     "developerName": "a1055",
     "category": "Productivity",
     "capabilities": [
