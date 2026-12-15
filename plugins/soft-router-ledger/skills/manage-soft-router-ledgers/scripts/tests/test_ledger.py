@@ -102,7 +102,8 @@ class Flow(unittest.TestCase):
         self.call("offboard-account", phone="04", platform="抖音")
         self.assertTrue(self.call("query-phone", phone="04")["accounts"]["小红书"])
         self.assertIn("抖1｜红1", self.rows()[self.ip][0])
-        self.assertIsNone(self.read(L.MONITOR, "家居")["A6"].value)
+        self.assertIn("小红书", self.read(L.MONITOR, "家居")["A6"].value)
+        self.assertEqual(self.read(L.MONITOR, "家居").max_row, 6)
         self.call(
             "update-phone-fields", phone="04", fields={"小红书账号": "新账号\n002"}
         )
@@ -350,7 +351,7 @@ class Flow(unittest.TestCase):
         self.assertTrue(self.call("extend-expiry", **opts)["noChange"])
         self.assertEqual(str(self.rows()[self.ip][6]), "2099-03-02 17:08:09")
         self.assertEqual(
-            self.read(L.MASTER, "家居")["J7"].value, self.rows()[self.ip][6]
+            self.read(L.MASTER, "家居")["J11"].value, self.rows()[self.ip][6]
         )
 
     def test_custom(self):
