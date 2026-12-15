@@ -220,9 +220,7 @@ def route_format(w, routes, stats, marks):
                 tone = (
                     PAL[shade]
                     if shade
-                    else PAL[status]
-                    if j == 7 and status
-                    else ("FFFFFF", "334155")
+                    else PAL[status] if j == 7 and status else ("FFFFFF", "334155")
                 )
                 paint(c, tone)
                 c.alignment = Alignment(
@@ -292,11 +290,15 @@ def inventory_format(w, items, groups, stats, marks, cfg):
                 pair = (
                     PAL[shade]
                     if shade
-                    else PAL[state]
-                    if j == 8
-                    else regions.get(r[5], ("FFFFFF", "334155"))
-                    if j == 6
-                    else ("FFFFFF", "334155")
+                    else (
+                        PAL[state]
+                        if j == 8
+                        else (
+                            regions.get(r[5], ("FFFFFF", "334155"))
+                            if j == 6
+                            else ("FFFFFF", "334155")
+                        )
+                    )
                 )
                 paint(c, pair)
                 if j == 1:
@@ -343,41 +345,8 @@ def inventory_format(w, items, groups, stats, marks, cfg):
     return {1: cache}
 
 
-def phones_format(w, phones, pages, marks):
-    cache = {}
-    for idx, s in enumerate(w, 1):
-        old = {
-            canon(s.cell(i, 1).value): snapshot(s, i, 9)
-            for i in range(8, s.max_row + 1)
-        }
-        clear(s, 8)
-        n = 7
-        models = 0
-        for k, v in phones.items():
-            if pages[v[8]] != s.title:
-                continue
-            n += 1
-            models += bool(v[1])
-            prior = old.get(k)
-            newrow(s, n, v, prior[1] if prior else None, prior[2] if prior else 54)
-            s.cell(n, 1).number_format = "@"
-            for c in s[n][:9]:
-                if k in marks:
-                    paint(c, PAL[marks[k]])
-                elif (
-                    c.fill.fgColor.value in ["FFDDEBF7", "FFFFF2CC", "FFFEF3C7"]
-                    and k in marks.cleared
-                ):
-                    paint(c, ("FFFFFF", "334155"))
-            fit(s, n, 9)
-        patch_title(
-            s,
-            f"{s.title}登记{n - 7}台，抖音{sum(bool(s.cell(j, 6).value) for j in range(8, n + 1))}个，小红书{sum(bool(s.cell(j, 4).value) for j in range(8, n + 1))}个。",
-        )
-        s["B4"] = f"=COUNTA(A8:A{max(n, 8)})"
-        s["F4"] = f"=COUNTA(B8:B{max(n, 8)})"
-        cache[idx] = {"B4": n - 7, "F4": models}
-    return cache
+def master_header(sh):
+    return next((i for i in range(5, 15) if sh.cell(i, 1).value == "手机编号"), 5)
 
 
 def master_records(w):
@@ -386,7 +355,7 @@ def master_records(w):
     seeds = {}
     for s in w:
         label = None
-        for i in range(6, s.max_row + 1):
+        for i in range(master_header(s) + 1, s.max_row + 1):
             tok = txt(s.cell(i, 1).value)
             part = tok.split(" · ")[0]
             if part in G:
@@ -402,32 +371,22 @@ def master_records(w):
     return rows, labels, seeds
 
 
-def master_format(w, rows, labels, seeds, changed):
-    for s in w:
-        if s.title not in changed:
-            continue
-        clear(s, 6)
-        i = 6
-        counts = []
-        for group in G:
-            ids = [k for k in rows if labels[k] == (s.title, group)]
-            counts.append(group + str(len(ids)) + "台")
-            band(s, i, seeds[s.title, group], group + " · " + str(len(ids)) + "台", 11)
-            i += 1
-            for k in ids:
-                newrow(s, i, *rows[k])
-                s.cell(i, 1).number_format = "@"
-                s.cell(i, 10).number_format = DATE
-                fit(s, i, 11, 45)
-                i += 1
-        patch_title(s, s.title + str(i - 9) + "台　" + "　".join(counts))
-        s.column_dimensions["A"].width = max(12, s.column_dimensions["A"].width)
-        s.column_dimensions.group("L", "XFD", hidden=True)
-
-
 def save_book(w, p, meta=None, caches=None):
     w.calculation = CalcProperties(calcMode="auto", fullCalcOnLoad=True)
-    w.save(p)
+    if any(sh._images for sh in w):
+        # Do not recompress photos once in the writer and again for formula caches.
+        from openpyxl.writer.excel import ExcelWriter
+
+        class MediaZip(zipfile.ZipFile):
+            def writestr(self, name, data, *args, **kwargs):
+                if isinstance(name, str) and name.startswith("xl/media/"):
+                    kwargs["compress_type"] = zipfile.ZIP_STORED
+                return super().writestr(name, data, *args, **kwargs)
+
+        with MediaZip(p, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as arc:
+            ExcelWriter(w, arc).save()
+    else:
+        w.save(p)
     pack(
         p, meta, {"xl/worksheets/sheet%d.xml" % i: v for i, v in (caches or {}).items()}
     )

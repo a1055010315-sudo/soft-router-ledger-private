@@ -104,11 +104,11 @@ class Tasks:
                     self.put(
                         name,
                         line,
-                        "暂缓"
-                        if "暂缓" in line
-                        else "集中处理"
-                        if name == "cleanup"
-                        else "等待回告",
+                        (
+                            "暂缓"
+                            if "暂缓" in line
+                            else "集中处理" if name == "cleanup" else "等待回告"
+                        ),
                     )
             self.suffix = re.sub(r"(?m)^- \[ \] ", "- （已转入上方待办）", self.suffix)
         else:
@@ -179,11 +179,11 @@ class Tasks:
             level = (
                 "已到期"
                 if any(inv[a][6] <= now for addrs in g.values() for a in addrs)
-                else "优先续费"
-                if gap <= days[0]
-                else "续费提醒"
-                if gap <= days[1]
-                else "近期到期"
+                else (
+                    "优先续费"
+                    if gap <= days[0]
+                    else "续费提醒" if gap <= days[1] else "近期到期"
+                )
             )
             self.put(
                 k,

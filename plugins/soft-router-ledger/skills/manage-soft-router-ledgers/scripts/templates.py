@@ -1,6 +1,6 @@
 """Reapply the current design to empty templates only."""
 
-from layout import *
+from views import *
 
 
 def refresh(folder):
@@ -36,28 +36,20 @@ def refresh(folder):
             w.active["A2"] = "空白底表模板｜地址、业务、抖音及小红书使用次数分行显示。"
             status_rules(w.active, 14, 14, 9, CATS)
         elif path.stem == LABEL["phones"]:
-            for s in w:
-                require(s.max_row == 7, "手机模板不能含数据")
-                s["A2"] = "空白底表模板｜保留完整编号，账号昵称与 ID 分两行。"
-                s.row_dimensions[7].height = 30
-                for c in s[7]:
-                    paint(c, (s.sheet_properties.tabColor.value[-6:], "FFFFFF"))
-                    c.font = font("FFFFFF", True)
+            require(all(s.max_row == 7 for s in w), "手机底表存在资料")
+            cache = phone_sheet(w, {}, {}, Marks(), {})
+        elif path.name == MASTER:
+            rows, labels, seeds = master_records(w)
+            require(not rows, "总表非空")
+            cache = master_sheet(w, rows, labels, seeds, {}, {}, cfg, datetime.now())
+        elif path.name == MONITOR:
+            require(
+                all(s.max_row == 6 and not s._images and not s["A6"].value for s in w),
+                "监看底表非空",
+            )
+            cache = build_watch(w, {}, cfg, date.today())
         else:
-            for s in w:
-                require(
-                    s.max_row == (8 if path.name == MASTER else 6),
-                    "总表或监看底表有数据",
-                )
-                s.sheet_properties.tabColor = rgb(
-                    {"夜场": "7C3AED", "家居": "2563EB", "调查": "0F766E"}[s.title]
-                )
-                s.row_dimensions[5].height = 44
-                if path.name == MASTER:
-                    s.column_dimensions.group("L", "XFD", hidden=True)
-                else:
-                    require("TODAY" in s["F6"].value, "监看种子缺失")
-                    s.row_dimensions[6].height = 120
+            raise ValueError("未知模板")
         save_book(w, path, None, cache)
 
 

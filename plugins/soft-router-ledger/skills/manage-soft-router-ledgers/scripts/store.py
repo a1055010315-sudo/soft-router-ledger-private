@@ -134,7 +134,10 @@ def pack(p, obj, caches):
                         v = c.find("{*}v")
                         if v is None:
                             v = X.SubElement(c, "{" + ns + "}v")
-                        v.text = str(caches[n][c.get("r")])
+                        value = caches[n][c.get("r")]
+                        if isinstance(value, str):
+                            c.set("t", "str")
+                        v.text = str(value)
                 raw = xml(tree)
             out.writestr(info, raw)
         if obj is not None:

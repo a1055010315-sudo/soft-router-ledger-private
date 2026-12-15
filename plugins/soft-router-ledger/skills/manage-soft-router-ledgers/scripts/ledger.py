@@ -1,6 +1,6 @@
 """Local workbook operations. No network or router access."""
 
-from state import *
+from views import *
 import csv, subprocess, calendar
 from datetime import timedelta
 import traceback
@@ -27,6 +27,7 @@ FIELDS = {
 }
 READ = {
     "audit",
+    "monitor-summary",
     "list-alerts",
     "query-phone",
     "list-backend-tasks",
@@ -43,16 +44,6 @@ def entries(o):
         else o.get("entries")
     )
     return json.loads(raw) if isinstance(raw, str) else raw
-
-
-def slotinfo(cfg, key):
-    router, name = key.split("/")
-    n = int(name[4:])
-    rid = router[3:]
-    for ap, (lo, hi) in cfg["routers"][rid].get("aps", {}).items():
-        if lo <= n <= hi:
-            return f"{ap} / Name{n - lo + 1}\nSK5 / {name}"
-    return ""
 
 
 def slotkey(cfg, o, prefix=""):
@@ -134,6 +125,7 @@ class Ledger:
         self.full = (
             cmd
             in [
+                "sync-views",
                 "audit",
                 "migrate-layout",
                 "sync-backend",
@@ -233,17 +225,16 @@ class Ledger:
             for n in range(1, v["slots"] + 1)
         }
         require(expected == set(self.routes), "Name 不完整或配置错误")
+        self.in_tags = {}
         for s in self.book["phones"]:
-            require(list(s.values)[6][:9] == tuple(PHONE), "手机表表头错误")
-            for r in list(s.values)[7:]:
-                if not r[0]:
-                    continue
+            for r, tag in read_phone(s):
                 k = canon(r[0])
                 require(
                     k not in self.phones and self.pages.get(r[8]) == s.title,
                     "手机编号冲突或业务不符 " + k,
                 )
-                self.phones[k] = list(r)
+                self.phones[k] = r
+                self.in_tags[k] = tag
         self.master, self.labels, self.seeds = master_records(self.book[MASTER])
         self.olds = deepcopy(self.master)
         if z.initial:
@@ -314,6 +305,11 @@ class Ledger:
                 self.logins["bindings"] == self.links(),
                 "手机或网络绑定已在 Excel 外部更改，请先核对差异",
             )
+        self._lookup = {
+            canon(n): t for t, r in self.routes.items() for n in r[3:6] if n
+        }
+        self.daily = Daily(self)
+        self._lookup = None
         self.problems = self.inspect()
         self.before = deepcopy(self.links())
         self.todo.refresh(self.inv, self.now, cfg["expiryDays"])
@@ -339,6 +335,8 @@ class Ledger:
             self.full = True
 
     def routeof(self, k):
+        if getattr(self, "_lookup", None) is not None:
+            return self._lookup.get(k)
         return next(
             (t for t, r in self.routes.items() if k in map(canon, r[3:6])), None
         )
@@ -422,13 +420,20 @@ class Ledger:
                 raise ValueError(addr + " 备用 IP 与在用手机冲突")
         return warnings
 
-    def check_views(self):
+    def check_views(self, allow_manual=False):
         require(self.master.keys() == self.phones.keys(), "总表手机清单与三表不一致")
         for k, row in self.phones.items():
             m = self.master[k][0]
             t = self.routeof(k)
             require(self.labels[k][0] == self.pages[row[8]], "业务分页不一致 " + k)
             for a, b in [(1, 5), (4, 3)]:
+                if (
+                    aidkey("抖音" if a == 1 else "小红书", m[a], k),
+                    "名称",
+                ) in self.daily.unresolved or (
+                    allow_manual and parse_id(m[a]) == parse_id(row[b])
+                ):
+                    continue
                 require(
                     txt(m[a]) == txt(row[b]) or (m[a] == "待补" and not row[b]),
                     "总表账号不一致 " + k,
@@ -606,15 +611,7 @@ class Ledger:
             addr = r[1]
             inv = self.resource(addr)
             wifi = self.slots[t]["current"][0]
-            ap = slotinfo(self.cfg, t)
-            m[7] = (
-                (wifi + "\n" + ap) if ap else (t.replace("/", " / ") + "\n" + wifi)
-            ).strip()
-            m[8] = addr + (
-                ":" + txt(inv[1]) + "\n账号：" + txt(inv[2]) + "\n密码：" + txt(inv[3])
-                if "密码：" in txt(m[8])
-                else ""
-            )
+            m[7], m[8], _ = normal_network(self, k)
             m[9] = inv[6]
             previously = p[2]
             if cfg.get("region"):
@@ -631,13 +628,8 @@ class Ledger:
             ]
             m[10] = "\n".join(filter(None, [txt(p[2]), *extra]))
             prefix = f"WiFi：{wifi or '待核实'}；IP：{addr}。\n{t}。"
-            retained = "\n".join(
-                x
-                for x in lines(p[7])
-                if not re.search("WiFi|软路由|IP[：:]|原 IP 故障", x, re.I)
-            )
-            tag = re.search(r"(?<!未)实名|未实名", txt(p[7]))
-            p[7] = prefix + (tag[0] + "。" if tag else "") + retained
+            retained = clean_phone_note(p[7])
+            p[7] = prefix + ("\n" + retained if retained else "")
             self.edits.add("phones")
         if cfg.get("classColumn") and p[6] in ["IP", "蓝V", "手机卡"]:
             self.labels[k] = (page, "普通IP" if p[6] == "IP" else p[6])
@@ -741,7 +733,10 @@ class Ledger:
             if isinstance(fields, str):
                 fields = json.loads(fields)
             require(isinstance(fields, dict) and fields, "缺少字段")
-            for field, value in fields.items():
+            for field, value in sorted(
+                fields.items(),
+                key=lambda item: 0 if item[0] in ("小红书账号", "抖音账号") else 1,
+            ):
                 require(
                     value == None
                     or isinstance(value, str)
@@ -749,39 +744,106 @@ class Ledger:
                     "资料只接受文本",
                 )
                 value = txt(value) or None
+                if (
+                    field.endswith("状态")
+                    and field != "实名状态"
+                    and value
+                    and value not in ("IP", "手机卡", "蓝V")
+                ):
+                    require(value in STATES, "账号状态不在规定范围")
+                if field == "实名状态":
+                    aid = parse_id(p[3])
+                    require(aid and value in TAGS, "需要有效的小红书 ID 和实名属性")
+                    if self.daily.reg.get(aid) == value:
+                        continue
+                    self.daily.apply(k, "小红书", "实名", value)
+                    self.changed(k + " 更新实名状态")
+                    continue
                 if cmd == "update-master-fields":
                     require(field in FIELDS, "不支持的总表字段")
                     j = FIELDS[field]
+                    require(m[j - 1 if j in (2, 5) else j - 2], "对应平台没有账号")
                     v = dated(m[j], value, field)
+                    if j in (2, 5):
+                        st, day = status_date(v)
+                        require(not st or st in STATES, "账号状态不在规定范围")
+                        dateonly(day)
+                        prior = status_date(m[j])[0]
+                        require(
+                            prior not in JUDGE or prior == st or e.get("confirm"),
+                            "清除或变更异常状态需明确确认",
+                        )
                     if m[j] == v:
                         continue
                     m[j] = v
                     self.main.add(self.labels[k][0])
-                    if j == 2:
+                    if j in (2, 5):
                         self.mon.add(self.labels[k][0])
                 else:
                     require(field in PHONE[1:8], "请通过专用命令修改编号或业务")
                     j = PHONE.index(field)
                     if txt(p[j]) == txt(value):
                         continue
-                    if j == 6 and self.rules[p[8]].get("classColumn") and value:
+                    if (
+                        j == 7
+                        and p[3]
+                        and legacy_tag(value)
+                        and legacy_tag(value) != self.daily.reg.get(parse_id(p[3]))
+                    ):
+                        require(
+                            "实名状态" in fields
+                            and fields["实名状态"] == legacy_tag(value),
+                            "请使用独立的实名状态字段，备注与实名状态冲突",
+                        )
+                    if j in (4, 6) and txt(p[j]) in JUDGE and value != p[j]:
+                        require(e.get("confirm"), "清除或变更异常状态需明确确认")
+                    if j in (3, 5):
+                        require(
+                            value and len(lines(value)) == 2 and parse_id(value),
+                            "账号必须采用昵称和 ID 两行，移除请执行下号",
+                        )
+                    if (
+                        j in (3, 5)
+                        and value != p[j]
+                        and parse_id(value) != parse_id(p[j])
+                    ):
+                        require(
+                            parse_id(value),
+                            "更换账号需填写两行昵称及 ID，下号请使用专用操作",
+                        )
+                        p[j + 1] = None
+                        if j == 3:
+                            self.daily.reg[parse_id(value)] = "待确认"
+                            if p[j]:
+                                p[7] = (
+                                    re.sub(
+                                        r"实名栏[：:][^；。;\n]*|未实名|实名",
+                                        "",
+                                        txt(p[7]),
+                                    ).strip()
+                                    or None
+                                )
+                    if (
+                        j == 6
+                        and self.rules[p[8]].get("classColumn")
+                        and value
+                        and value not in STATES
+                    ):
                         require(
                             value in ("IP", "蓝V", "手机卡"), "实际抖音状态写业务总表"
                         )
                     p[j] = value
                     self.dirty(k)
                     self.sync(k)
-                    if j in [4, 6] and not (
-                        j == 6 and self.rules[p[8]].get("classColumn")
-                    ):
+                    if j in [4, 6] and value not in ("IP", "蓝V", "手机卡"):
                         ix = 2 if j == 6 else 5
-                        m[ix] = dated(m[ix], value, field)
+                        m[ix] = badge(txt(value), status_date(m[ix])[1])
                     if j == 7 and "手机号" in txt(value) and not self.routeof(k):
                         m[8] = "\n".join(
                             x for x in lines(value) if x.startswith(("手机号", "卡主"))
                         ).replace("手机号：", "")
                         self.labels[k] = (self.pages[p[8]], "手机卡")
-                self.changed(p[8] + k + " 更新" + field)
+                self.changed(p[8] + k + " 更新" + field, cmd != "update-master-fields")
 
     def add_ips(self, o):
         platform = o.get("platform", "小红书").replace("专用", "")
@@ -938,7 +1000,14 @@ class Ledger:
                         slot=t,
                     )
                 p[j] = None
-                if j != 5 or not self.rules[p[8]].get("classColumn"):
+                if j == 3:
+                    p[7] = (
+                        re.sub(
+                            r"实名栏[：:][^；。;\n]*|未实名|实名", "", txt(p[7])
+                        ).strip()
+                        or None
+                    )
+                if j != 5 or p[6] not in ("IP", "蓝V", "手机卡"):
                     p[j + 1] = None
                 self.dirty(k)
                 self.sync(k)
@@ -1376,6 +1445,12 @@ class Ledger:
         self.changed(t + " 已核实释放进度", False)
 
     def execute(self, cmd, o):
+        if cmd == "sync-views":
+            return
+        if cmd == "update-monitor":
+            for e in entries(o) or [o]:
+                self.daily.update(e)
+            return
         if cmd in ("update-phone-fields", "update-master-fields"):
             self.fields(cmd, o)
         elif cmd == "add-ips-to-inventory":
@@ -1658,6 +1733,10 @@ class Ledger:
 
     def finalize(self):
         z = self.store
+        self._lookup = {
+            canon(n): t for t, r in self.routes.items() for n in r[3:6] if n
+        }
+        self.daily.rebuild()
         self.todo.refresh(self.inv, self.now, self.cfg["expiryDays"])
         self.logins["bindings"] = self.links()
         self.logins["config"] = sha(dump(self.cfg).encode())
@@ -1721,6 +1800,7 @@ class Ledger:
                 "IPs": len(self.inv),
                 "status": dict(Counter(v[7] for v in self.inv.values())),
             },
+            **({} if self.daily.fast else self.daily.output()),
             warnings=self.problems + self.warnings,
             tasks=self.todo.public(),
             mode="full" if self.full else "fast",
@@ -1729,7 +1809,9 @@ class Ledger:
 
     def query(self, cmd, o):
         out = self.public()
-        if cmd == "audit":
+        if cmd in ("audit", "monitor-summary"):
+            if self.daily.pending or self.daily.conflicts:
+                out["ok"] = False
             out["historySince"] = self.logins["since"]
             out["tasksPendingWrite"] = self.todo.changed
         if cmd == "audit" and self.full:
@@ -1748,14 +1830,17 @@ class Ledger:
             out.update(
                 phone=r[0],
                 business=r[8],
+                realNameStatus=self.in_tags.get(k) or None,
                 accounts={"小红书": r[3], "抖音": r[5]},
-                route={
-                    "slot": t,
-                    "wifi": self.slots[t]["current"][0],
-                    "ip": self.routes[t][1],
-                }
-                if t
-                else None,
+                route=(
+                    {
+                        "slot": t,
+                        "wifi": self.slots[t]["current"][0],
+                        "ip": self.routes[t][1],
+                    }
+                    if t
+                    else None
+                ),
             )
         if cmd == "history":
             if o.get("ip"):
@@ -1835,7 +1920,9 @@ class Ledger:
                     self.rmarks,
                 )
             if key == "phones":
-                cache = phones_format(w, self.phones, self.pages, self.marks)
+                cache = phone_sheet(
+                    w, self.phones, self.pages, self.marks, self.daily.tags
+                )
             if key == "inventory":
                 cache = inventory_format(
                     w,
@@ -1848,54 +1935,27 @@ class Ledger:
             save_book(w, f, self.parts[key], cache)
         if MASTER in self.edits:
             w = self.book[MASTER]
-            master_format(w, self.master, self.labels, self.seeds, self.main)
-            save_book(w, stage / MASTER)
+            cache = master_sheet(
+                w,
+                self.master,
+                self.labels,
+                self.seeds,
+                self.daily.mastertags,
+                self.daily.area,
+                self.cfg,
+                self.now,
+            )
+            save_book(w, stage / MASTER, None, cache)
         if MONITOR in self.edits:
-            if MONITOR in self.book:
-                grow_monitor(
-                    z.files[MONITOR], self.book[MONITOR], stage / MONITOR, stage
-                )
-            records = {}
-            for page in self.mon:
-                items = []
-                for k, (v, _, _) in self.master.items():
-                    if self.labels[k][0] != page or not v[1]:
-                        continue
-                    state = txt(v[2])
-                    m = re.search(r"(\d{4}-\d\d-\d\d)", state)
-                    entry = dict(
-                        phone=txt(v[0]), identity=txt(v[0]) + "号手机\n" + txt(v[1])
-                    )
-                    if k not in self.olds or v[1:3] != self.olds[k][0][1:3]:
-                        entry.update(
-                            status=state.split("/")[0],
-                            date=to_excel(dt(m[1])) if m else None,
-                            dateProvided=True,
-                        )
-                    items.append(entry)
-                records[page] = items
-            if records:
-                payloadfile = stage / "monitor.json"
-                payloadfile.write_text(dump(records), "utf8")
-                subprocess.run(
-                    [
-                        sys.executable,
-                        "-B",
-                        "-X",
-                        "utf8",
-                        HOME / "scripts/monitor-sync.py",
-                        z.files[MONITOR],
-                        stage / MONITOR,
-                        payloadfile,
-                    ],
-                    check=True,
-                    capture_output=True,
-                )
+            w = load_workbook(TEMPLATES / MONITOR)
+            custom_pages(w, self.cfg, MONITOR)
+            cache = build_watch(w, self.daily.watch, self.cfg, self.now.date())
+            save_book(w, stage / MONITOR, None, cache)
         if self.todo.md() != z.todo or not z.hash[TODO]:
             (stage / TODO).write_text(self.todo.md(), "utf8")
             self.edits.add(TODO)
         prior = (
-            re.sub(r"<!-- ledger-v2 [^>]+-->", "", z.log)
+            re.sub(MARKER, "", re.sub(r"<!-- ledger-v2 [^>]+-->", "", z.log))
             .removeprefix("# 操作记录")
             .strip()
         )
@@ -1921,7 +1981,14 @@ class Ledger:
         )
         err_if_secret(title)
         log = f"# 操作记录\n<!-- ledger-v2 {version} {sha(dump(self.parts).encode())} -->\n\n## {self.stamp.replace('T', ' ')} ｜ {version}\n{title}\n"
-        (stage / LOG).write_text(log + ("\n" + prior + "\n" if prior else ""), "utf8")
+        (stage / LOG).write_text(
+            log
+            + ("\n" + prior + "\n" if prior else "")
+            + "\n"
+            + closed_snapshot(self.daily.snapshot)
+            + "\n",
+            "utf8",
+        )
         self.edits.add(LOG)
         return out
 
@@ -1987,62 +2054,63 @@ class Ledger:
                     seen.add(t)
             require(len(seen) == len(self.routes), "路由容量异常")
         if "phones" in w:
-            actual = {
-                canon(r[0]): list(r) for s in w["phones"] for r in list(s.values)[7:]
+            phones = {
+                canon(r[0]): (r, tag) for s in w["phones"] for r, tag in read_phone(s)
             }
-            require(actual == self.phones, "手机表回读不一致")
+            require(
+                phones
+                == {k: (v, self.daily.tags.get(k, "")) for k, v in self.phones.items()},
+                "手机表回读不一致",
+            )
         if self.full or self.main:
             master = load_workbook(file(MASTER))
-            actual = {
-                canon(r[0]): r
-                for s in master
-                for r in list(s.values)[5:]
-                if txt(r[0]).split(" · ")[0] not in G
-            }
-            require(actual.keys() == self.phones.keys(), "总表手机清单与三表不一致")
-            for k, r in actual.items():
-                require(list(r) == self.master[k][0], "总表回读不一致 " + k)
-                for j, i in [(1, 5), (4, 3)]:
-                    require(
-                        txt(r[j]) == txt(self.phones[k][i])
-                        or (r[j] == "待补" and not self.phones[k][i]),
-                        "总表账号不一致 " + k,
-                    )
-        if MONITOR in self.edits:
-            with (
-                zipfile.ZipFile(file(MONITOR)) as z1,
-                zipfile.ZipFile(z.files[MONITOR]) as z2,
-            ):
+            actual, labels, _ = master_records(master)
+            require(labels == self.labels, "总表分区或账号数量错误")
+            for k, (v, _, _) in actual.items():
+                v[4], tag = split_identity(v[4])
                 require(
-                    {
-                        n: z1.getinfo(n).CRC
-                        for n in z1.namelist()
-                        if n.startswith("xl/media/")
-                    }
-                    == {
-                        n: z2.getinfo(n).CRC
-                        for n in z2.namelist()
-                        if n.startswith("xl/media/")
-                    },
-                    "截图校验失败",
+                    v == self.master[k][0] and tag == self.daily.mastertags.get(k, ""),
+                    "总表回读不一致 " + k,
                 )
-            with closing(
-                load_workbook(file(MONITOR), read_only=True)
-            ) as checked_monitor:
-                for s in checked_monitor:
-                    if s.title in self.mon:
-                        for n, r in enumerate(list(s.values)[5:], 6):
-                            require(
-                                "TODAY()" in str(r[5]) and f"E{n}" in str(r[2]),
-                                "监看公式错误",
-                            )
+            for sh in master:
+                if sh["A4"].value == "小红书账号":
+                    grid = matrix(
+                        actual,
+                        labels,
+                        self.daily.mastertags,
+                        self.daily.area,
+                        self.cfg,
+                        sh.title,
+                    )
+                    require(
+                        [
+                            [sh.cell(i, j).value for j in range(3, 10)]
+                            for i in range(5, 8)
+                        ]
+                        == grid,
+                        "实名地区统计不一致",
+                    )
+        if self.full or MONITOR in self.edits:
+            check = watch_read(file(MONITOR), True, self.cfg)
+            require(check.keys() == self.daily.watch.keys(), "监看账号有遗漏")
+            for key, v in check.items():
+                expected = self.daily.watch[key]
+                require(
+                    all(v.get(name) == expected.get(name) for name in v)
+                    and metrics(v) == metrics(expected),
+                    "监看资料或截图校验失败 " + v["phone"],
+                )
+        require(
+            baseline(file(LOG).read_text("utf8")) == self.daily.snapshot,
+            "同步基线回读失败",
+        )
 
     def run(self):
         z = self.store
         cmd = self.cmd
         o = self.o
         if self.full:
-            self.check_views()
+            self.check_views(allow_manual=bool(self.daily.pending and cmd in READ))
         if cmd in READ:
             return self.query(cmd, o)
         if (
@@ -2051,7 +2119,9 @@ class Ledger:
             and self.logins["config"] != sha(dump(self.cfg).encode())
         ):
             self.changed("更新用户业务配置")
-            self.edits.update(LABEL)
+            self.daily.dirtywatch = True
+            if self.config_grew:
+                self.edits.update(LABEL)
             self.main.update(self.pages.values())
         request = o.get("request-id")
         signature = sha(
@@ -2080,6 +2150,22 @@ class Ledger:
             if kind == "extend-expiry" and request:
                 sub = {**sub, "request-id": request}
             previous_notes = len(self.notes)
+            if self.daily.unresolved and kind in (
+                "update-phone-fields",
+                "update-master-fields",
+                "update-monitor",
+                "change-phone-id",
+                "offboard-account",
+                "add-account",
+            ):
+                locked = {self.daily.oldmap[a] for a, field in self.daily.unresolved}
+                if (
+                    canon(sub.get("phone")) in locked
+                    and not sub.get("entries")
+                    and not sub.get("entries-file")
+                ):
+                    self.warnings.append("有冲突的手机暂缓操作 " + txt(sub["phone"]))
+                    continue
             self.execute(kind, sub)
             self.count_changes()
             if (
@@ -2099,12 +2185,19 @@ class Ledger:
                 and len(self.notes) > previous_notes
             ):
                 self.network["events"].append([self.stamp, kind, self.notes[-1]])
-        if request and self.notes:
+        if (
+            request
+            and self.notes
+            and not self.daily.conflicts
+            and (self.real or any(k in self.edits for k in LABEL))
+        ):
             self.logins["requests"][request] = signature
         self.finalize()
         self.check_views()
         info = self.public()
-        info.update(changes=self.notes, backendDiff=self.changes)
+        info.update(
+            changes=self.notes, backendDiff=self.changes, ok=not self.daily.conflicts
+        )
         if not self.edits:
             return dict(info, noChange=True)
         inplace = not self.real
@@ -2127,100 +2220,6 @@ class Ledger:
         finally:
             if not z.lock.exists() or stage.name not in z.lock.read_text("utf8"):
                 shutil.rmtree(stage)
-
-
-def grow_monitor(src, wb, out, stage):
-    # Reuse old styles, drawings, media and relationships unchanged. Clone a blank view only.
-    with (
-        zipfile.ZipFile(src) as z,
-        zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as target,
-    ):
-        book = X.fromstring(z.read("xl/workbook.xml"))
-        rels = X.fromstring(z.read("xl/_rels/workbook.xml.rels"))
-        ct = X.fromstring(z.read("[Content_Types].xml"))
-        sheets = book.find("{*}sheets")
-        titles = [e.get("name") for e in sheets]
-        require(
-            any(sh.max_row == 6 and sh.title in titles for sh in wb) or len(titles) > 0,
-            "缺少监看页",
-        )
-        blank = next(
-            (i for i, name in enumerate(titles, 1) if wb[name].max_row == 6), 1
-        )
-        for idx, page in enumerate(wb.sheetnames, 1):
-            if page in titles:
-                continue
-            template = X.fromstring(z.read(f"xl/worksheets/sheet{blank}.xml"))
-            sd = template.find("{*}sheetData")
-            for e in list(template):
-                if X.QName(e).localname in (
-                    "drawing",
-                    "legacyDrawing",
-                    "hyperlinks",
-                    "tableParts",
-                    "controls",
-                ):
-                    template.remove(e)
-            for r in list(sd):
-                n = int(r.get("r"))
-                if n > 6:
-                    sd.remove(r)
-                    continue
-                for c in r.findall("{*}c"):
-                    col = c.get("r")[0]
-                    ns = "{" + X.QName(c).namespace + "}"
-                    if n == 6 and col not in "CF" or c.get("r") in ["A1", "A2"]:
-                        for e in list(c):
-                            c.remove(e)
-                        c.attrib.pop("t", None)
-                        if n != 6:
-                            c.set("t", "inlineStr")
-                            X.SubElement(X.SubElement(c, ns + "is"), ns + "t").text = (
-                                "账号监看表｜" + page if n == 1 else "0条登记"
-                            )
-            for cf in template.findall("{*}conditionalFormatting"):
-                if cf.get("sqref", "")[0] in "CF":
-                    cf.set("sqref", cf.get("sqref")[0] + "6")
-            dim = template.find("{*}dimension")
-            if dim is not None:
-                dim.set("ref", "A1:F6")
-            name = f"xl/worksheets/sheet{idx}.xml"
-            rid = "rIdLedgerSheet" + str(idx)
-            rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
-            require(name not in z.namelist(), "工作表编号冲突")
-            X.SubElement(
-                sheets,
-                sheets[0].tag,
-                name=page,
-                sheetId=str(max(int(x.get("sheetId")) for x in sheets) + 1),
-                attrib={rel: rid},
-            )
-            X.SubElement(
-                rels,
-                rels[0].tag,
-                Id=rid,
-                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet",
-                Target=f"worksheets/sheet{idx}.xml",
-            )
-            X.SubElement(
-                ct,
-                "{" + X.QName(ct).namespace + "}Override",
-                PartName="/" + name,
-                ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml",
-            )
-            target.writestr(name, X.tostring(template, encoding="utf-8"))
-        replace = {
-            "xl/workbook.xml": book,
-            "xl/_rels/workbook.xml.rels": rels,
-            "[Content_Types].xml": ct,
-        }
-        for item in z.infolist():
-            target.writestr(
-                item,
-                X.tostring(replace[item.filename], encoding="utf-8")
-                if item.filename in replace
-                else z.read(item),
-            )
 
 
 def clone_template(src, dst):
@@ -2342,7 +2341,7 @@ def main(argv):
             usage="--root 目录 [--config 文件] [--dry-run] [--full]。详见 references/fast-workflow.md",
             commands=sorted(READ)
             + (
-                "init migrate-layout sync-tasks confirm-risk-retired change-phone-id remove-ip batch add-account offboard-account move-slot replace-ip confirm-release update-phone-fields update-master-fields add-ips-to-inventory stage-ips-to-empty-names supplier-replace extend-expiry sync-backend complete-backend-task cancel-add-task fault-ip task close-task settle-colors"
+                "init migrate-layout sync-views update-monitor sync-tasks confirm-risk-retired change-phone-id remove-ip batch add-account offboard-account move-slot replace-ip confirm-release update-phone-fields update-master-fields add-ips-to-inventory stage-ips-to-empty-names supplier-replace extend-expiry sync-backend complete-backend-task cancel-add-task fault-ip task close-task settle-colors"
             ).split(),
         )
     cfg = loadcfg(o)
@@ -2369,9 +2368,11 @@ if __name__ == "__main__":
             dump(
                 dict(
                     ok=False,
-                    error=str(e)
-                    if isinstance(e, ValueError)
-                    else type(e).__name__ + "，请检查工作簿格式、输入和写锁",
+                    error=(
+                        str(e)
+                        if isinstance(e, ValueError)
+                        else type(e).__name__ + "，请检查工作簿格式、输入和写锁"
+                    ),
                 )
             )
         )
